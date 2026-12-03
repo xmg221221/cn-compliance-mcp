@@ -7,6 +7,10 @@ review rules of **Xiaohongshu, Douyin, WeChat Official Accounts, Toutiao and Bai
 
 Built for people shipping Chinese content from outside China — and for the AI agents writing it.
 
+[![Listed on Glama](https://glama.ai/mcp/servers/xmg221221/cn-compliance-mcp/badge)](https://glama.ai/mcp/servers/xmg221221/cn-compliance-mcp)
+[![No dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)](pyproject.toml)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](pyproject.toml)
+
 ---
 
 ## Why this exists
