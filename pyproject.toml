@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cn-compliance-mcp"
+version = "0.1.0"
+description = "MCP server: check Chinese marketing copy against PRC Advertising Law and Xiaohongshu / Douyin / WeChat / Toutiao / Baijiahao platform rules before publishing."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+keywords = ["mcp", "chinese", "advertising-law", "compliance", "xiaohongshu", "douyin", "copywriting"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: Text Processing :: Linguistic",
+]
+
+[project.urls]
+Homepage = "https://buxianliu.com"
+
+[project.scripts]
+cn-compliance-mcp = "mcp_server:main"
+
+[tool.setuptools]
+py-modules = ["mcp_server", "compliance"]

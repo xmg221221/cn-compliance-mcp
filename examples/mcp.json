@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "cn-compliance": {
+      "command": "python3",
+      "args": ["/absolute/path/to/mcp-cn-compliance/mcp_server.py"]
+    }
+  }
+}
