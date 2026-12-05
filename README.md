@@ -79,6 +79,47 @@ strictest platform in detail. Useful for matrix accounts publishing one draft to
 Dumps the rule set grouped by legal basis, with safe alternatives. Optional `rule` substring filter,
 e.g. `list_banned_words(rule="广告法")`.
 
+### `get_platform_rules`
+
+| arg | type | notes |
+| --- | --- | --- |
+| `platform` | enum | `xiaohongshu` (default) · `douyin` · `wechat` · `toutiao` · `baijiahao` |
+
+Returns the rule set that applies on **one** platform, split into two layers:
+
+- the platform's own tightening list — words that get a post throttled or rejected even though no
+  statute is broken (e.g. `私域` and `引流` on Douyin)
+- the statutory rules that apply everywhere, each with its code and legal basis
+
+Use it when the model needs to *explain* a platform's rules before or instead of checking a draft.
+
+### `rewrite_copy`
+
+| arg | type | notes |
+| --- | --- | --- |
+| `text` | string | Chinese copy, up to 20,000 chars |
+| `platform` | enum | `xiaohongshu` (default) · `douyin` · `wechat` · `toutiao` · `baijiahao` |
+
+Swaps each offending word for a safe alternative and returns the rewritten draft. Deliberately
+**no verdict and no score** — for when the risk is already known and the only remaining question is
+wording. Keeps the rewrite loop from re-litigating the check on every pass.
+
+### `explain_violation`
+
+| arg | type | notes |
+| --- | --- | --- |
+| `word` | string | e.g. `国家级`, `100%有效`, `加微信` |
+
+Explains a single word or phrase: which rule covers it, the statutory or platform basis, its risk
+level, the safest replacement, and the platforms that tighten it further. Handles the
+"为什么「国家级」不能用" question with a citable reason instead of a bare refusal.
+
+## What's new in 0.2.0
+
+Three tools added on top of the 0.1.0 core — `get_platform_rules`, `rewrite_copy`,
+`explain_violation` — so the server can explain and rewrite, not only judge. Same word list, same
+zero dependencies.
+
 ## Example
 
 Input (Xiaohongshu):

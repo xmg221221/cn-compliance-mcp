@@ -9,6 +9,9 @@ Tools
 -----
 check_chinese_content_compliance  check copy against PRC Advertising Law + platform rules
 list_banned_words                 dump the word list / replacement suggestions
+get_platform_rules                rules that apply on one platform, with legal basis
+rewrite_copy                      rewrite only: swap offending words, no verdict
+explain_violation                 why one specific word is banned or restricted
 
 Run:  python mcp_server.py
 """
@@ -24,9 +27,10 @@ import compliance  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "cn-compliance"
-SERVER_VERSION = "0.1.0"
+SERVER_VERSION = "0.2.0"
 
 PLATFORMS = ["xiaohongshu", "douyin", "wechat", "toutiao", "baijiahao", "all"]
+PLATFORM_ONLY = ["xiaohongshu", "douyin", "wechat", "toutiao", "baijiahao"]
 
 ICON = {"safe": "PASS", "risky": "RISKY", "blocked": "BLOCKED"}
 
@@ -82,6 +86,76 @@ TOOLS = [
                     ),
                 }
             },
+        },
+    },
+    {
+        "name": "get_platform_rules",
+        "description": (
+            "Return the rules that apply on ONE Chinese platform, without checking any copy. "
+            "Splits them into the platform's own tightened review words (the ones that cause "
+            "shadow-banning or throttling rather than fines) and the statutory rules that apply "
+            "everywhere, each with its code and legal basis. Use this when the user asks what a "
+            "specific platform penalises, or when you need to explain the basis of a rule before "
+            "checking a draft."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "platform": {
+                    "type": "string",
+                    "enum": PLATFORM_ONLY,
+                    "description": "The platform whose rule set you want. Defaults to xiaohongshu.",
+                    "default": "xiaohongshu",
+                }
+            },
+        },
+    },
+    {
+        "name": "rewrite_copy",
+        "description": (
+            "Rewrite Chinese marketing copy into a publishable draft by swapping each offending "
+            "word for a safe alternative. Same word list as the checker, but returns NO verdict "
+            "and NO score — use it when the user already knows the copy has a problem and only "
+            "wants the compliant version, or when you need to iterate on wording without "
+            "re-litigating the risk assessment."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "text": {
+                    "type": "string",
+                    "description": "The Chinese copy to rewrite. Up to 20,000 characters.",
+                },
+                "platform": {
+                    "type": "string",
+                    "enum": PLATFORM_ONLY,
+                    "description": (
+                        "Rewrite against this platform's word list. Defaults to xiaohongshu, "
+                        "which is the strictest of the five."
+                    ),
+                    "default": "xiaohongshu",
+                },
+            },
+            "required": ["text"],
+        },
+    },
+    {
+        "name": "explain_violation",
+        "description": (
+            "Explain one specific Chinese word or phrase: which rule bans or restricts it, the "
+            "statutory or platform basis, its risk level, the safest replacement, and which "
+            "platforms tighten it further. Use this for '为什么「国家级」不能用' style questions, "
+            "or when you need to quote the legal basis in a reply instead of a bare verdict."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "word": {
+                    "type": "string",
+                    "description": "The Chinese word or phrase to explain, e.g. '国家级' or '100%有效'.",
+                }
+            },
+            "required": ["word"],
         },
     },
 ]
@@ -196,6 +270,142 @@ def _fmt_rules(rule_filter: str = "") -> str:
 
 # ----------------------------------------------------------------- tool calls
 
+def _fmt_platform_rules(args: dict) -> str:
+    key = (args.get("platform") or "xiaohongshu").strip().lower()
+    if key not in compliance.PLATFORM_NAMES:
+        return "ERROR: unsupported platform %r. Choose one of: %s" % (key, ", ".join(PLATFORM_ONLY))
+    name = compliance.PLATFORM_NAMES[key]
+    extra = compliance.PLATFORM_EXTRA.get(key) or []
+
+    out = ["## %s — what this platform actually penalises" % name, ""]
+    out.append("### Platform review words (distribution risk, no statute behind them)")
+    if extra:
+        out += [
+            "",
+            "Flagged in review on %s even when no law is broken: %s" % (name, "、".join(extra)),
+            "",
+            "_These are the platform's own tightening list. A hit here usually means limited "
+            "reach or a rejected post, not a fine._",
+        ]
+    else:
+        out += ["", "No platform-specific list recorded for %s — only the statutory rules below apply." % name]
+
+    out += [
+        "",
+        "### Statutory rules (apply on every platform)",
+        "",
+        "| code | level | rule | basis |",
+        "| --- | --- | --- | --- |",
+    ]
+    for r in compliance.RULES:
+        why = (r.get("why") or "").replace("\n", " ")
+        if len(why) > 110:
+            why = why[:107] + "..."
+        out.append("| `%s` | %s | %s | %s |" % (r["code"], r["level"], r["name"], why))
+
+    out += [
+        "",
+        'Next: pass a draft to `check_chinese_content_compliance` with platform="%s".' % key,
+    ]
+    return "\n".join(out)
+
+
+def _fmt_rewrite(args: dict) -> str:
+    text = (args.get("text") or "").strip()
+    if not text:
+        return "ERROR: `text` is empty — pass the Chinese copy you want rewritten."
+    key = (args.get("platform") or "xiaohongshu").strip().lower()
+    try:
+        res = compliance.check(text, key)
+    except ValueError as exc:
+        return "ERROR: %s" % exc
+
+    name = res.get("platform_name") or key
+    issues = res.get("issues") or []
+    if not issues:
+        return (
+            "## %s — nothing to change\n\n"
+            "None of the banned or restricted words in this rule set appear in the copy. "
+            "Returned unchanged:\n\n```text\n%s\n```" % (name, text[:1500])
+        )
+
+    out = [
+        "## %s — rewritten draft" % name,
+        "",
+        "%d word(s) swapped. No verdict and no score here on purpose — "
+        "use the checker if you need the risk assessment." % len(issues),
+        "",
+        "| original | replacement | rule |",
+        "| --- | --- | --- |",
+    ]
+    for h in issues[:15]:
+        out.append("| %s | %s | %s |" % (h["word"], h.get("suggest") or "—", h["rule"]))
+
+    out += [
+        "",
+        "```text",
+        (res.get("fixed_text") or "").strip()[:1500],
+        "```",
+        "",
+        "_Word-level substitutions only; re-read each swapped sentence for grammar._",
+    ]
+    return "\n".join(out)
+
+
+def _fmt_explain(args: dict) -> str:
+    word = (args.get("word") or "").strip()
+    if not word:
+        return "ERROR: `word` is empty — pass the Chinese word you want explained."
+
+    matches = []
+    for r in compliance.RULES:
+        hit = [w for w in r["words"] if word == w or word in w or w in word]
+        if hit:
+            matches.append((r, hit))
+
+    extras = []
+    for plat, words in compliance.PLATFORM_EXTRA.items():
+        for w in words:
+            if word == w or word in w or w in word:
+                extras.append((compliance.PLATFORM_NAMES.get(plat, plat), w))
+
+    if not matches and not extras:
+        return (
+            "No rule in this set covers %r. That does not make it safe — the list covers the "
+            "patterns behind most routine violations, not every phrase. Dump the full list with "
+            "`list_banned_words` before concluding anything." % word
+        )
+
+    out = ["## %s" % word, ""]
+    for r, hit in matches[:3]:
+        out += [
+            "### %s  `%s`  (%s)" % (r["name"], r["code"], r["level"]),
+            "",
+            "**Basis:** %s" % (r.get("why") or "—"),
+            "",
+        ]
+        fixes = r.get("fixes") or {}
+        rows = [(w, fixes.get(w)) for w in hit[:6]]
+        if any(fx for _w, fx in rows):
+            out += ["| matched | write instead |", "| --- | --- |"]
+            for w, fx in rows:
+                out.append("| %s | %s |" % (w, fx or "—"))
+            out.append("")
+        else:
+            out += ["Matched: " + "、".join(hit[:6]), ""]
+
+    if extras:
+        names = []
+        for pname, _w in extras:
+            if pname not in names:
+                names.append(pname)
+        out += [
+            "**Also on the platform tightening lists:** " + ", ".join(names),
+            "",
+            "_A platform hit is usually a reach limit, not a fine._",
+        ]
+    return "\n".join(out)
+
 def _call_check(args: dict) -> str:
     text = (args.get("text") or "").strip()
     if not text:
@@ -216,6 +426,9 @@ def _call_rules(args: dict) -> str:
 HANDLERS = {
     "check_chinese_content_compliance": _call_check,
     "list_banned_words": _call_rules,
+    "get_platform_rules": _fmt_platform_rules,
+    "rewrite_copy": _fmt_rewrite,
+    "explain_violation": _fmt_explain,
 }
 
 
