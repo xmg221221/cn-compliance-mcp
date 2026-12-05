@@ -114,11 +114,22 @@ Explains a single word or phrase: which rule covers it, the statutory or platfor
 level, the safest replacement, and the platforms that tighten it further. Handles the
 "为什么「国家级」不能用" question with a citable reason instead of a bare refusal.
 
+### `check_batch`
+
+| arg | type | notes |
+| --- | --- | --- |
+| `items` | array of string | up to 50 drafts per call |
+| `platform` | enum | `xiaohongshu` (default) · `douyin` · `wechat` · `toutiao` · `baijiahao` · `all` |
+
+Screens a list of drafts in one round-trip and returns a verdict table (`#`, verdict, score, first
+hits) plus a summary of which items are blocked. Built for content calendars and matrix accounts,
+where calling the checker once per caption wastes a tool call per item.
+
 ## What's new in 0.2.0
 
-Three tools added on top of the 0.1.0 core — `get_platform_rules`, `rewrite_copy`,
-`explain_violation` — so the server can explain and rewrite, not only judge. Same word list, same
-zero dependencies.
+Four tools added on top of the 0.1.0 core — `get_platform_rules`, `rewrite_copy`,
+`explain_violation`, `check_batch` — so the server can explain, rewrite and batch-screen, not only
+judge. Same word list, same zero dependencies.
 
 ## Example
 

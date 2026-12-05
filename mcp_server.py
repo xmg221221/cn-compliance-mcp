@@ -12,6 +12,7 @@ list_banned_words                 dump the word list / replacement suggestions
 get_platform_rules                rules that apply on one platform, with legal basis
 rewrite_copy                      rewrite only: swap offending words, no verdict
 explain_violation                 why one specific word is banned or restricted
+check_batch                      screen a list of drafts in one call
 
 Run:  python mcp_server.py
 """
@@ -158,6 +159,32 @@ TOOLS = [
             "required": ["word"],
         },
     },
+    {
+        "name": "check_batch",
+        "description": (
+            "Check a list of Chinese drafts in one call and return a verdict table plus the "
+            "individual failures, so a publishing schedule can be screened in one round-trip "
+            "instead of one tool call per item. Accepts up to 50 items. Use it when the user "
+            "pastes several captions, titles or a whole content calendar."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The Chinese drafts to check, up to 50 per call.",
+                },
+                "platform": {
+                    "type": "string",
+                    "enum": PLATFORMS,
+                    "description": "Target platform for every item. Defaults to xiaohongshu.",
+                    "default": "xiaohongshu",
+                },
+            },
+            "required": ["items"],
+        },
+    },
 ]
 
 # ----------------------------------------------------------------- formatting
@@ -269,6 +296,74 @@ def _fmt_rules(rule_filter: str = "") -> str:
 
 
 # ----------------------------------------------------------------- tool calls
+
+def _fmt_batch(args: dict) -> str:
+    items = args.get("items")
+    if isinstance(items, str):
+        items = [ln for ln in items.split("\n") if ln.strip()]
+    if not isinstance(items, list) or not items:
+        return "ERROR: `items` is empty — pass a list of Chinese drafts."
+    if len(items) > 50:
+        return "ERROR: %d items, the cap is 50 per call. Split the list." % len(items)
+    platform = (args.get("platform") or "xiaohongshu").strip().lower()
+
+    rows, blocked, risky, failed = [], [], [], []
+    for i, raw in enumerate(items, 1):
+        text = (raw or "").strip()
+        if not text:
+            rows.append("| %d | empty | — | — |" % i)
+            failed.append(i)
+            continue
+        try:
+            if platform == "all":
+                res = compliance.check_multi(text)
+                verdict = res.get("worst")
+                score = "—"
+                hits = [h for p in (res.get("platforms") or {}).values()
+                        for h in (p.get("issues") or [])]
+            else:
+                res = compliance.check(text, platform)
+                verdict = res.get("verdict")
+                score = res.get("score")
+                hits = res.get("issues") or []
+        except ValueError as exc:
+            rows.append("| %d | error | — | %s |" % (i, exc))
+            failed.append(i)
+            continue
+        head_words, seen_w = [], set()
+        for h in hits:
+            w = h.get("word")
+            if w and w not in seen_w:
+                seen_w.add(w)
+                head_words.append(w)
+        head = "、".join(head_words[:4]) or "—"
+        rows.append("| %d | %s | %s | %s |" % (i, ICON.get(verdict, verdict), score, head))
+        if verdict == "blocked":
+            blocked.append(i)
+        elif verdict == "risky":
+            risky.append(i)
+
+    out = [
+        "## Batch check — %d item(s) on %s" % (len(items), platform),
+        "",
+        "| # | verdict | score | first hits |",
+        "| --- | --- | --- | --- |",
+    ] + rows
+
+    out += ["", "**Summary:** %d blocked, %d risky, %d clean." % (
+        len(blocked), len(risky), len(items) - len(blocked) - len(risky) - len(failed))]
+    if blocked:
+        out.append("Blocked: " + ", ".join("#%d" % i for i in blocked))
+    if risky:
+        out.append("Risky: " + ", ".join("#%d" % i for i in risky))
+    if failed:
+        out.append("Skipped: " + ", ".join("#%d" % i for i in failed))
+    out += [
+        "",
+        "_Fix the blocked ones first. Per-word reasons and rewrites: re-run "
+        "`check_chinese_content_compliance` on a single item, or `rewrite_copy` for the fix._",
+    ]
+    return "\n".join(out)
 
 def _fmt_platform_rules(args: dict) -> str:
     key = (args.get("platform") or "xiaohongshu").strip().lower()
@@ -429,6 +524,7 @@ HANDLERS = {
     "get_platform_rules": _fmt_platform_rules,
     "rewrite_copy": _fmt_rewrite,
     "explain_violation": _fmt_explain,
+    "check_batch": _fmt_batch,
 }
 
 
