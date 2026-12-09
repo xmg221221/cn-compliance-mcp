@@ -125,6 +125,49 @@ Screens a list of drafts in one round-trip and returns a verdict table (`#`, ver
 hits) plus a summary of which items are blocked. Built for content calendars and matrix accounts,
 where calling the checker once per caption wastes a tool call per item.
 
+## What's new in 0.3.0
+
+- **Remote endpoint with a real paid tier.** `https://buxianliu.com/mcp-http` takes anonymous
+  callers on a 10-calls/day free quota, and API keys on a monthly quota (¥39 / 500 calls,
+  ¥129 / 3,000 calls, WeChat Pay, key issued on the payment page). Price list:
+  <https://buxianliu.com/mcp-http/pricing>
+- Everything else unchanged: same six tools, same word list, still zero dependencies.
+
+## Remote endpoint (no install)
+
+Point an MCP client that speaks HTTP at `https://buxianliu.com/mcp-http`:
+
+```json
+{
+  "mcpServers": {
+    "cn-compliance": {
+      "type": "http",
+      "url": "https://buxianliu.com/mcp-http"
+    }
+  }
+}
+```
+
+Anonymous use is free up to **10 tool calls per day per IP**; `initialize` and `tools/list` never
+count against it, so a client can always connect and see the tool list. Past the limit a call fails
+with a JSON-RPC error that carries the upgrade link instead of silently degrading.
+
+With a key, add it as a header (or append `?key=` to the URL):
+
+```
+POST https://buxianliu.com/mcp-http
+Authorization: Bearer ccm_xxxxxxxxxxxxxxxx
+```
+
+Check what is left of your quota at any time:
+
+```
+curl -H "Authorization: Bearer ccm_xxx" https://buxianliu.com/mcp-http/quota
+```
+
+Keys are monthly and never auto-renew — a month runs out, nothing is charged, you buy another card
+if you still need it. Paid buys volume, not extra tools.
+
 ## What's new in 0.2.0
 
 Four tools added on top of the 0.1.0 core — `get_platform_rules`, `rewrite_copy`,
