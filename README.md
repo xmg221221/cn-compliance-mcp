@@ -13,6 +13,20 @@ Built for people shipping Chinese content from outside China — and for the AI 
 
 ---
 
+## Use it now — hosted, no install
+
+Point any MCP client that speaks HTTP at `https://buxianliu.com/mcp-http`.
+
+- **Free:** 10 tool calls per day per IP, no signup. `initialize` and `tools/list` never count.
+- **Paid, monthly, no auto-renew:** **¥39 for 500 checks** · **¥129 for 3,000** — WeChat Pay, and the
+  key is issued on the payment page itself.
+- Price list / checkout: <https://buxianliu.com/mcp-http/pricing> · <https://buxianliu.com/mcp-http/buy>
+
+The local server below stays free and unchanged. The paid tier buys volume and daily-updated platform
+rules — never extra tools.
+
+---
+
 ## Why this exists
 
 - 《广告法》第九条 bans superlative and "national-level" claims outright. The statutory fine **starts
