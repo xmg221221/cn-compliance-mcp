@@ -28,7 +28,7 @@ import compliance  # noqa: E402
 
 PROTOCOL_VERSION = "2024-11-05"
 SERVER_NAME = "cn-compliance"
-SERVER_VERSION = "0.2.0"
+SERVER_VERSION = "0.3.0"
 
 PLATFORMS = ["xiaohongshu", "douyin", "wechat", "toutiao", "baijiahao", "all"]
 PLATFORM_ONLY = ["xiaohongshu", "douyin", "wechat", "toutiao", "baijiahao"]
