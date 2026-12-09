@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cn-compliance-mcp"
-version = "0.2.0"
+version = "0.3.0"
 description = "MCP server: check Chinese marketing copy against PRC Advertising Law and Xiaohongshu / Douyin / WeChat / Toutiao / Baijiahao platform rules before publishing."
 readme = "README.md"
 requires-python = ">=3.9"
